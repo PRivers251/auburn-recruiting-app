@@ -1,9 +1,14 @@
 from fastapi import FastAPI
-
+import os
+import uvicorn
 
 import requests
 from getPlayers import getPlayers
 
+
+if __name__=="__index__":
+    port = int(os.environ.get("PORT", 5000))
+    uvicorn.run("index:app", host="0.0.0.0", port=port)
 app = FastAPI()
 
 @app.get("/get-auburn-transfer-players")
