@@ -12,3 +12,4 @@ class Player:
         self.weight = 0
         self.starRating = 0
         self.positionRanking = 0
+        self.commitStatus = ''

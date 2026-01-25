@@ -27,3 +27,4 @@ def getAubTransferPortalPlayers():
         currentPage += 1
 
     return portalPlayers
+
