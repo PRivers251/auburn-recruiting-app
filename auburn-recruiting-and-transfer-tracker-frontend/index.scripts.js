@@ -4,7 +4,7 @@ const transferButton = document.getElementById('get-transfers')
 
 
 const getPlayers = async () => {
-    let url = 'http://127.0.0.1:8000/get-auburn-transfer-players'
+    let url = 'https://auburn-recruiting-app-production.up.railway.app/get-auburn-transfer-players'
     try {
         transferButton.innerHTML = 'Loading...'
         const response = await fetch(url)

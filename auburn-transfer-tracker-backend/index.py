@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 import os
 import uvicorn
 
@@ -9,7 +10,21 @@ from getPlayers import getPlayers
 if __name__=="__index__":
     port = int(os.environ.get("PORT", 5000))
     uvicorn.run("index:app", host="0.0.0.0", port=port)
+
+
 app = FastAPI()
+
+origins = [
+    "*"
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 @app.get("/get-auburn-transfer-players")
 def getAubTransferPortalPlayers():
