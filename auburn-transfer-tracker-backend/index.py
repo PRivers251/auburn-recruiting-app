@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 import requests
 
+from getVisits import getVisits
 from getPlayers import (
     HS_COMMITS,
     TRANSFERS,
@@ -63,9 +64,19 @@ def getAubTransferPortalPlayers(year: int | None = None, refresh: bool = False):
 
 @app.get("/get-auburn-recruits")
 def getAubRecruits(year: int | None = None, refresh: bool = False):
-    """High school recruits: Auburn's class, plus flip candidates committed elsewhere."""
+    """High school recruits: Auburn's class, flip candidates committed elsewhere, and visits."""
     year = year or currentRecruitingClass()
-    return cachedGroups(HS_COMMITS, year, refresh, lambda players: splitRecruits(players, year))
+    result = cachedGroups(HS_COMMITS, year, refresh, lambda players: splitRecruits(players, year))
+
+    # Visits come from On3's website rather than its API, so a failure there
+    # shouldn't take down the rest of the recruiting data.
+    try:
+        # Deliberately ignores `refresh`: the website is fetched at most hourly.
+        visits = [asdict(v) for v in getVisits(year)]
+        visitsError = None
+    except (requests.RequestException, ValueError) as error:
+        visits, visitsError = [], f"Could not load visits from On3: {error}"
+    return {**result, "visits": visits, "visitsError": visitsError}
 
 
 # Serve the frontend at "/" so one server runs the whole app.

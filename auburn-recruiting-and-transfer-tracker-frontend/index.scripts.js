@@ -21,6 +21,7 @@ const SECTIONS = {
         tabs: [
             { group: 'commits', label: 'Committed', empty: 'No high school commitments to Auburn yet for this class.' },
             { group: 'flips', label: 'Flip Watch', byPercent: true, empty: 'No recruits committed elsewhere have an Auburn prediction at or above this level.' },
+            { group: 'visits', label: 'Visits', isVisits: true, empty: 'No visits match these filters.' },
         ],
     },
 }
@@ -40,6 +41,9 @@ const tabNav = document.getElementById('tabs')
 const filter = document.getElementById('filter')
 const minPercentInput = document.getElementById('min-percent')
 const minPercentValue = document.getElementById('min-percent-value')
+const visitFilter = document.getElementById('visit-filter')
+const officialOnly = document.getElementById('official-only')
+const pastRange = document.getElementById('past-range')
 
 const data = { portal: null, recruiting: null }
 let activeSection = 'portal'
@@ -72,7 +76,13 @@ const predictionRows = (player) =>
             </li>`)
         .join('')
 
-const playerCard = (player, tab) => {
+// Visit dates arrive as YYYY-MM-DD; build them as local dates so they don't shift a day.
+const parseDate = (iso) => {
+    const [y, m, d] = iso.split('-').map(Number)
+    return new Date(y, m - 1, d)
+}
+
+const playerCard = (player, tab, visit = null) => {
     const isRecruit = activeSection === 'recruiting'
     const details = [
         player.position,
@@ -98,14 +108,17 @@ const playerCard = (player, tab) => {
     } else if (player.predictions.length) {
         destination = `<ul class="predictions">${predictionRows(player)}</ul>`
     } else {
-        destination = `<p class="dest muted">${STATUS_LABELS[player.commitStatus] || 'In the portal'} · no predictions yet</p>`
+        const label = isRecruit ? 'Uncommitted' : STATUS_LABELS[player.commitStatus] || 'In the portal'
+        destination = `<p class="dest muted">${label} · no predictions yet</p>`
     }
 
     const photo = player.imageUrl
         ? `<img src="${escapeHtml(player.imageUrl)}" alt="" loading="lazy" data-initial="${escapeHtml(player.name.charAt(0))}">`
         : `<div class="avatar">${escapeHtml(player.name.charAt(0))}</div>`
 
-    const badge = tab.byPercent
+    const badge = visit
+        ? `<span class="badge ${visit.official ? '' : 'unofficial'}">${visit.official ? 'Official' : 'Unofficial'}</span>`
+        : tab.byPercent
         ? `<span class="badge" title="On3 prediction for Auburn">${Math.round(player.auburnPercent)}% AU</span>`
         : player.commitStatus === 'Signed' && player.committedTo === TEAM
             ? '<span class="badge signed">Signed</span>'
@@ -130,8 +143,17 @@ const playerCard = (player, tab) => {
         </article>`
 }
 
+const visibleVisits = (visits) => {
+    const days = pastRange.value
+    const cutoff = days === 'all' ? null : Date.now() - Number(days) * 24 * 60 * 60 * 1000
+    return visits.filter((v) =>
+        (!officialOnly.checked || v.official) &&
+        (v.upcoming || cutoff === null || parseDate(v.date).getTime() >= cutoff))
+}
+
 const visiblePlayers = (tab) => {
-    const players = data[activeSection][tab.group]
+    const players = data[activeSection][tab.group] || []
+    if (tab.isVisits) return visibleVisits(players)
     if (!tab.byPercent) return players
     const min = Number(minPercentInput.value)
     return players.filter((p) => p.auburnPercent >= min)
@@ -151,6 +173,7 @@ const render = () => {
         </button>`).join('')
 
     filter.hidden = !tab.byPercent
+    visitFilter.hidden = !tab.isVisits
     minPercentValue.textContent = `${minPercentInput.value}%`
 
     if (!sectionData) {
@@ -162,10 +185,47 @@ const render = () => {
     const updated = new Date(sectionData.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
     summary.textContent = `${section.summary(sectionData)} · updated ${updated}`
 
+    if (tab.isVisits) {
+        renderVisits(tab, sectionData)
+        return
+    }
+
     const players = visiblePlayers(tab)
     listArea.innerHTML = players.length
         ? players.map((p) => playerCard(p, tab)).join('')
         : `<p class="empty">${tab.empty}</p>`
+}
+
+// Visits are shown under a heading per date: upcoming soonest-first, then past
+// most-recent-first (the backend already sorts them that way).
+const renderVisits = (tab, sectionData) => {
+    if (sectionData.visitsError) {
+        listArea.innerHTML = `<p class="empty">${escapeHtml(sectionData.visitsError)}</p>`
+        return
+    }
+    const visits = visiblePlayers(tab)
+    if (!visits.length) {
+        listArea.innerHTML = `<p class="empty">${tab.empty}</p>`
+        return
+    }
+
+    const byDate = new Map()
+    visits.forEach((v) => {
+        if (!byDate.has(v.date)) byDate.set(v.date, [])
+        byDate.get(v.date).push(v)
+    })
+
+    listArea.innerHTML = [...byDate].map(([date, group]) => {
+        const label = parseDate(date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+        const official = group.filter((v) => v.official).length
+        return `
+            <h3 class="date-head">
+                ${label}
+                ${group[0].upcoming ? '<span class="tag">Upcoming</span>' : ''}
+                <span class="muted">${group.length} visitor${group.length === 1 ? '' : 's'}${official ? ` · ${official} official` : ''}</span>
+            </h3>
+            ${group.map((v) => playerCard(v.player, tab, v)).join('')}`
+    }).join('')
 }
 
 const load = async (refresh = false) => {
@@ -213,6 +273,8 @@ listArea.addEventListener('error', (event) => {
 }, true)
 
 minPercentInput.addEventListener('input', render)
+officialOnly.addEventListener('change', render)
+pastRange.addEventListener('change', render)
 refreshButton.addEventListener('click', () => load(true))
 
 render()

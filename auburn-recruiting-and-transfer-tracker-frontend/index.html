@@ -30,6 +30,16 @@
             <input id="min-percent" type="range" min="0" max="100" step="5" value="50">
             <output id="min-percent-value">50%</output>
         </div>
+        <div id="visit-filter" class="filter" hidden>
+            <label><input id="official-only" type="checkbox"> Official visits only</label>
+            <label for="past-range">Past visits</label>
+            <select id="past-range">
+                <option value="90">Last 90 days</option>
+                <option value="182" selected>Last 6 months</option>
+                <option value="365">Last year</option>
+                <option value="all">All</option>
+            </select>
+        </div>
         <p id="status" class="status"></p>
         <div id="list-area" class="grid"></div>
     </main>
