@@ -1,50 +1,61 @@
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 import os
+import time
+from dataclasses import asdict
+from pathlib import Path
+
 import uvicorn
-
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 import requests
-from getPlayers import getPlayers
 
+from getPlayers import currentPortalYear, getAllPortalPlayers, splitAuburnPlayers
 
-if __name__=="__index__":
-    port = int(os.environ.get("PORT", 5000))
-    uvicorn.run("index:app", host="0.0.0.0", port=port)
+CACHE_SECONDS = 5 * 60
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "auburn-recruiting-and-transfer-tracker-frontend"
 
-
-app = FastAPI()
-
-origins = [
-    "*"
-]
+app = FastAPI(title="Auburn Transfer Tracker")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_origins=["*"],
+    allow_methods=["GET"],
     allow_headers=["*"],
 )
 
+_cache: dict[int, tuple[float, dict]] = {}
+
+
 @app.get("/get-auburn-transfer-players")
-def getAubTransferPortalPlayers():
-    # url = 'https://www.on3.com/_next/data/LdDH1O46Q3YY08-ezt79y/transfer-portal/wire/football.json?transferType=wire&sport=football'
-    url = 'https://api.on3.com/public/rdb/v1/transfers/latest/?sportKey=1&year=2026'
-    response = requests.get(url)
-    data = response.json()
-    playerDataList = data.get('list', [])
-    numPlayersInPortal = data.get('relatedModel', {}).get('playersEnteredCount')
-    pageCount = data.get('pagination', {}).get('pageCount')
+def getAubTransferPortalPlayers(year: int | None = None, refresh: bool = False):
+    year = year or currentPortalYear()
 
-    print(numPlayersInPortal)
-    print(pageCount)
+    cached = _cache.get(year)
+    if cached and not refresh and time.time() - cached[0] < CACHE_SECONDS:
+        return cached[1]
 
-    portalPlayers = []
-    currentPage = 1
+    try:
+        players, totalEntered = getAllPortalPlayers(year)
+    except requests.RequestException as error:
+        raise HTTPException(status_code=502, detail=f"Could not reach On3: {error}")
 
-    while currentPage <= pageCount:
-        getPlayers(currentPage=currentPage, list=portalPlayers)
-        currentPage += 1
+    groups = splitAuburnPlayers(players)
+    result = {
+        "year": year,
+        "totalInPortal": totalEntered or len(players),
+        "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        **{name: [asdict(p) for p in group] for name, group in groups.items()},
+    }
+    _cache[year] = (time.time(), result)
+    return result
 
-    return portalPlayers
 
+# Serve the frontend at "/" so one server runs the whole app.
+# Mounted last so the API route above takes precedence.
+if FRONTEND_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 5000))
+    uvicorn.run("index:app", host="0.0.0.0", port=port)
