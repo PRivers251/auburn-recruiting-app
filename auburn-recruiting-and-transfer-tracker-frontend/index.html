@@ -3,26 +3,33 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Auburn Transfer Tracker</title>
+    <title>Auburn Recruiting Tracker</title>
     <link rel="stylesheet" href="index.styles.css">
 </head>
 <body>
     <header>
         <div class="header-inner">
             <div>
-                <h1>Auburn Transfer Tracker</h1>
-                <p id="summary" class="summary">Transfer portal activity for the Tigers, from On3.</p>
+                <h1>Auburn Recruiting Tracker</h1>
+                <p id="summary" class="summary">Transfer portal and high school recruiting for the Tigers, from On3.</p>
             </div>
-            <button id="get-transfers">Get Transfer List</button>
+            <div class="header-actions">
+                <div id="sections" class="sections" role="tablist">
+                    <button class="section active" data-section="portal">Transfer Portal</button>
+                    <button class="section" data-section="recruiting">High School</button>
+                </div>
+                <button id="refresh">Refresh</button>
+            </div>
         </div>
-        <nav id="tabs" class="tabs" hidden>
-            <button class="tab active" data-group="committed">Committed <span class="count"></span></button>
-            <button class="tab" data-group="targets">Predicted <span class="count"></span></button>
-            <button class="tab" data-group="departures">Leaving <span class="count"></span></button>
-        </nav>
+        <nav id="tabs" class="tabs"></nav>
     </header>
 
     <main>
+        <div id="filter" class="filter" hidden>
+            <label for="min-percent">Minimum Auburn prediction</label>
+            <input id="min-percent" type="range" min="0" max="100" step="5" value="50">
+            <output id="min-percent-value">50%</output>
+        </div>
         <p id="status" class="status"></p>
         <div id="list-area" class="grid"></div>
     </main>
